@@ -7,8 +7,8 @@ import zlib from 'node:zlib';
 import { tokenize, eventText, makeSnippet } from '../lib/text.js';
 import { resolvePaths } from '../lib/paths.js';
 import { parseRef, readRef, resolveCurrentEvents } from '../lib/sources.js';
-import { runSearch } from '../lib/search.js';
-import { scanCompactionEvents, buildAnchors } from '../lib/audit.js';
+import { runSearch, archiveTemperature } from '../lib/search.js';
+import { scanCompactionEvents, buildAnchors, archiveTemperatureSummary } from '../lib/audit.js';
 import { apply } from '../lib/index.js';
 
 function write(file, text) {
@@ -288,6 +288,61 @@ test('search reports no evidence and enforces the output budget', async () => {
   });
   assert.ok(limited.budget.dropped > 0);
   assert.ok(limited.budget.usedChars > 0);
+});
+
+test('search ranks newer hits first and marks multi-source hits with heat', async () => {
+  const now = 1795344900000;
+  const oldEvent = { seq: 1, type: 'user/message', time: now - 90 * 86400000, data: { content: [{ type: 'text', text: 'rankingtest old copy' }] } };
+  const newEvent = { seq: 2, type: 'user/message', time: now - 86400000, data: { content: [{ type: 'text', text: 'rankingtest new copy' }] } };
+  const ranked = await runSearch({
+    paths: fixture.paths,
+    queries: ['rankingtest'],
+    source: 'session',
+    currentEvents: [oldEvent, newEvent],
+    currentSessionId: 'abc',
+    limit: 5,
+    now,
+  });
+  assert.equal(ranked.ok, true);
+  assert.deepEqual(ranked.results[0].hits.map((hit) => hit.ref), ['session:2', 'session:1']);
+  assert.equal(ranked.results[0].hits[0].temperature, 'hot');
+  assert.equal(ranked.results[0].hits[1].temperature, 'cold');
+
+  const multi = await runSearch({
+    paths: fixture.paths,
+    queries: ['weave archive'],
+    source: 'all',
+    currentEvents: [{ seq: 5, type: 'assistant/message', time: 1795343876144, data: { message: { role: 'assistant', content: [{ type: 'text', text: 'weave archive says hello' }] } } }],
+    currentSessionId: 'abc',
+    limit: 5,
+    now: 1795343900000,
+  });
+  const sameEvent = multi.results[0].hits.find((hit) => hit.ref === 'session:5');
+  assert.equal(sameEvent.sourceCount, 2);
+  assert.deepEqual(sameEvent.sources, ['session', 'weave']);
+  assert.equal(archiveTemperature(now - 20 * 86400000, now), 'warm');
+});
+
+test('audit reports archive heat without deleting anything', async () => {
+  const now = 1795344900000;
+  const summary = archiveTemperatureSummary(fixture.paths, now);
+  assert.equal(summary.totals.hot > 0, true);
+  assert.equal(summary.cleanableCandidates, summary.totals.cold);
+  const audit = await buildAnchors(fixture.paths, { events: fixture.sessionEvents, sessionId: 'abc', limit: 10, now });
+  assert.equal(audit.archiveTemperatures.totals.hot, summary.totals.hot);
+
+  const defs = new Map();
+  const ctx = {
+    tools: { register(definition) { defs.set(definition.name, definition); return () => defs.delete(definition.name); } },
+    logger: { info() {}, warn() {} },
+  };
+  const dispose = apply(ctx, { dshHome: fixture.home });
+  const exec = { agent: { session: { id: 'abc', snapshotEvents: () => fixture.sessionEvents } } };
+  const status = await defs.get('compact_audit').execute({ action: 'status' }, exec);
+  assert.equal(status.ok, true);
+  assert.ok(status.temperatures.totals.hot > 0);
+  assert.match(defs.get('compact_audit').output.render({ action: 'status' }, status)[0].text, /归档冷热/);
+  dispose();
 });
 
 test('audit marks rejudged ranges and evidence levels', async () => {
