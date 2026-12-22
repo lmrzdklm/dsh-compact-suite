@@ -1,6 +1,6 @@
 {
   "name": "dsh-compact-suite",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "One-bundle DSH compression suite: Live Compact engine plus read-only archive search, exact readback and anchor audit (weave, Live Compact, log-prune, current session).",
   "license": "MIT",
   "type": "module",
