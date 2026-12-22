@@ -51,7 +51,8 @@ English summary: one DSH plugin bundle that bundles the Live Compact compression
 
 ### `compact_audit`
 
-- `action: "anchors"`（默认）：当前会话的摘要/裁剪锚点、缺原文检查、归档覆盖情况，以及 weave / Live Compact / log-prune 的清单。
+- `action: "anchors"`（默认）：当前会话的摘要/裁剪锚点、缺原文检查、归档覆盖情况，以及 weave / Live Compact / log-prune 的清单；每条锚点带证据等级（日志原文 / 归档原文 / 缺失）和把握度。
+- **改判留痕**：如果后来的摘要覆盖了同一段原文范围，会标出 `被后来摘要 #seq 覆盖` 并统计改判数量；旧摘要仍保留在结果里可对照。
 - `action: "status"`：归档根目录与文件数量。
 - `limit`：每段最多返回多少条。
 
@@ -82,6 +83,14 @@ dsh plugin --profile web add github:lmrzdklm/dsh-compact-suite
         sessionsDir: '/path/to/sessions'
         maxReadChars: 4000
 ```
+
+## 从 Humanlike_Memory / Humanlike_Personality 借来的三点
+
+1. **检索结果去重 + 输出总预算**：同一件事只出现一次，总量不够时丢掉低优先级结果（对应 Humanlike_Memory 的「重合收口 / 注入总预算」）。
+2. **证据分级 + 敢说不知道**：每条命中和锚点都标明来源等级与把握度；没找到证据时直接说没有，不硬凑。
+3. **改判留痕**：摘要覆盖了同一段原文时，标出被哪条新摘要覆盖，并保留旧摘要和它的摘要 hash，方便回查。
+
+这三点都只改输出/审计逻辑，不写任何文件。
 
 ## 为什么占用小
 
