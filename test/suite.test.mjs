@@ -248,3 +248,74 @@ test('plugin registers three read-only tools and executes them', async () => {
   dispose();
   assert.equal(defs.size, 0);
 });
+
+test('search deduplicates the same session event from multiple sources', async () => {
+  const same = { seq: 5, type: 'assistant/message', time: 1795343876144, data: { message: { role: 'assistant', content: [{ type: 'text', text: 'weave archive says hello' }] } } };
+  const result = await runSearch({
+    paths: fixture.paths,
+    queries: ['weave archive'],
+    source: 'all',
+    currentEvents: [same],
+    currentSessionId: 'abc',
+    limit: 5,
+  });
+  assert.equal(result.ok, true);
+  const hits = result.results[0].hits;
+  const sameEvent = hits.filter((hit) => hit.ref === 'session:5' || hit.ref.includes('weave-1.jsonl#5'));
+  assert.equal(sameEvent.length, 1);
+  assert.ok(result.deduped >= 1);
+  assert.ok(['direct', 'archive'].includes(sameEvent[0].evidence));
+  assert.ok(sameEvent[0].confidence >= 0.8);
+});
+
+test('search reports no evidence and enforces the output budget', async () => {
+  const none = await runSearch({ paths: fixture.paths, queries: ['完全不存在的词xyz'], source: 'all' });
+  assert.equal(none.ok, true);
+  assert.equal(none.results[0].total, 0);
+  assert.equal(none.results[0].evidence, 'none');
+  assert.deepEqual(none.results[0].hits, []);
+
+  const longEvent = { seq: 20, type: 'user/message', data: { content: [{ type: 'text', text: 'archive ' + 'x'.repeat(800) }] } };
+  const limited = await runSearch({
+    paths: fixture.paths,
+    queries: ['archive'],
+    source: 'all',
+    currentEvents: [longEvent],
+    currentSessionId: 'abc',
+    limit: 5,
+    snippetChars: 400,
+    maxTotalChars: 500,
+  });
+  assert.ok(limited.budget.dropped > 0);
+  assert.ok(limited.budget.usedChars > 0);
+});
+
+test('audit marks rejudged ranges and evidence levels', async () => {
+  const later = {
+    seq: 15,
+    type: 'compaction/summary',
+    time: 1795343800007,
+    data: {
+      compactionId: 'c2',
+      summary: [{ type: 'text', text: '新摘要：覆盖同一段原文' }],
+      shadowedRange: { start: 5, end: 6 },
+      shadowedSeqs: [5, 6],
+      shadowedTokenCount: 80,
+      model: 'test-model-2',
+      provider: 'test-provider',
+    },
+  };
+  const events = [...fixture.sessionEvents, later];
+  const scanned = scanCompactionEvents(events);
+  const first = scanned.summaries.find((item) => item.seq === 12);
+  assert.equal(first.supersededBy, 15);
+  assert.equal(first.supersededReason, 'overlap');
+  assert.match(first.summaryHash, /^[0-9a-f]{12}$/);
+
+  const audit = await buildAnchors(fixture.paths, { events, sessionId: 'abc', limit: 10 });
+  assert.equal(audit.audit.rejudged, 1);
+  const item = audit.current.summaries.find((s) => s.seq === 12);
+  assert.equal(item.evidence, 'original-in-log');
+  assert.equal(item.confidence, 0.95);
+  assert.equal(item.recoverable, true);
+});
