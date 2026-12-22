@@ -1,0 +1,47 @@
+{
+  "name": "dsh-compact-suite",
+  "version": "0.1.0",
+  "description": "Unified read-only search, exact readback and anchor audit for DSH compaction archives (weave, Live Compact, log-prune) plus current-session recall.",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check lib/index.js && node --check lib/sources.js && node --check lib/search.js && node --check lib/audit.js"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "compaction",
+    "archive",
+    "search",
+    "recall"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lmrzdklm/dsh-compact-suite.git"
+  },
+  "homepage": "https://github.com/lmrzdklm/dsh-compact-suite#readme",
+  "bugs": {
+    "url": "https://github.com/lmrzdklm/dsh-compact-suite/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
