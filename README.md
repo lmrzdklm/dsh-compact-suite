@@ -1,20 +1,27 @@
 # dsh-compact-suite
 
-把 DeepSeek Harness（DSH）里几种压缩/归档插件留下的**原文**统一起来，提供一套只读的「搜 → 精确读回 → 审计」工具。
+一个给 DeepSeek Harness（DSH）用的**单包压缩插件**：包里自带 Live Compact 压缩引擎，并把以前几种压缩插件留下的原文统一成一套只读的「搜 → 精确读回 → 审计」工具。
 
-它**不抢压缩引擎**：不注册 compaction 钩子、不修改会话、不写索引文件、不联网、不常驻后台，可以和 `dsh-live-compact`、`dsh-compaction-weave`、`dsh-ctx-slim` 以及内置的 tool-result-pruner / image-offload / command-compact 同时启用。
+English summary: one DSH plugin bundle that bundles the Live Compact compression engine together with read-only search, exact readback and anchor audit across weave, Live Compact, log-prune archives and the current session. Zero extra runtime dependencies beyond the bundled engine, no index files, no background daemon, no writes to archives.
 
-English summary: one read-only DSH plugin that searches and reads back every compaction archive (weave, Live Compact, log-prune), recalls the current session by seq, and audits summary/prune anchors and archive coverage. Zero dependencies, no background work, no index files, no writes.
+## 包里有什么
 
-## 统一了什么
+一个 bundle，只选这一个插件：
 
-| 来源 | 以前谁提供 | 现在能做什么 |
-| --- | --- | --- |
-| `weave`（compaction-weave） | 原插件自己的 history 工具 | 按关键词搜归档事件、按 `weave:<会话目录>/<文件>#<seq>` 精确读回、校验 span 数量 |
-| `spine`（Live Compact 影子层） | `live_compact_context` | 搜 `ingress-*` / `raw-*` / `cut-*` / `fold-*` 原文，按 ref 读回；审计 `spine-cuts.jsonl` 的省 token 记录 |
-| `logprune`（log-prune 归档） | `log_prune_search` / `log_prune_read` | 流式解压 zstd 归档（多帧也支持）后检索、按 `logprune:<文件>#<seq>` 读回，读取 `.seqs.json` 区间 |
-| `session`（当前会话） | dsh-recollection / dsh-ctx-slim | 在**当前会话完整事件流**里搜（含已被压缩/收起的旧轮），按 `session:<seq>` 或 `session:<起>-<止>` 读回原文 |
-| 压缩锚点 | dsh-lcm / dsh-clm / weave 的摘要审计 | 列出 `compaction/summary`、`compaction/prune` 锚点、被折叠的 seq 区间、缺原文检查、归档覆盖检查 |
+- **压缩引擎**：Live Compact（`dsh-live-compact`），负责边跑边压、长输出落影子层、前缀缓存友好。
+- **三个只读工具**：`compact_search` / `compact_read` / `compact_audit`。
+
+同一时刻只运行这一个压缩引擎，不与其他压缩引擎（weave、lcm、clm 等）同时抢槽位。
+
+## 统一了哪些原文来源
+
+| 来源 | 现在能做什么 |
+| --- | --- |
+| `weave`（compaction-weave） | 搜归档事件、按 `weave:<会话目录>/<文件>#<seq>` 精确读回、校验 span 数量 |
+| `spine`（Live Compact 影子层） | 搜 `ingress-*` / `raw-*` / `cut-*` / `fold-*` 原文、按 ref 读回、审计 `spine-cuts.jsonl` |
+| `logprune`（log-prune 归档） | 流式解压 zstd 归档（支持多帧）后检索、按 `logprune:<文件>#<seq>` 读回、读取 `.seqs.json` 区间 |
+| `session`（当前会话） | 在当前会话完整事件流里搜（含已被压缩/收起的旧轮），按 `session:<seq>` / `session:<起>-<止>` 读回 |
+| 压缩锚点 | 列出 `compaction/summary`、`compaction/prune` 锚点、被折叠的 seq 区间、缺原文检查、归档覆盖检查 |
 
 ## 三个工具
 
@@ -32,7 +39,7 @@ English summary: one read-only DSH plugin that searches and reads back every com
 }
 ```
 
-`source` 可选 `all | weave | spine | logprune | session`。中文按 2/3 字切词，英文按整词；不需要预先建索引。
+`source` 可选 `all | weave | spine | logprune | session`。中文按 2/3 字切词，英文按整词；不建索引。
 
 ### `compact_read`
 
@@ -50,27 +57,19 @@ English summary: one read-only DSH plugin that searches and reads back every com
 
 ## 安装
 
-要求 Node.js ≥ 22.19（用到内置 zstd 流式解压）和 DSH ≥ 0.2/0.3。零运行时依赖。
-
-### 方式 A：本地目录（推荐）
+要求 Node.js ≥ 22.19、DSH ≥ 0.2/0.3。
 
 ```sh
 dsh plugin --profile web add file:/root/workspace/dsh-compact-suite
-# 或在插件设置页里添加本地插件
-```
-
-然后重启 DSH 引擎（或按你的客户端方式重载插件）。
-
-### 方式 B：从 GitHub
-
-```sh
+# 或从 GitHub:
 dsh plugin --profile web add github:lmrzdklm/dsh-compact-suite
-# 或 npm 发布后：dsh plugin --profile web add dsh-compact-suite
 ```
+
+如果 profile 里原来单独选了 `dsh-live-compact`，**把它的 bundle 勾选去掉**，只保留 `dsh-compact-suite`；`dsh-live-compact` 会作为本包的依赖自动安装，由本包的 `compaction-spine` 入口加载。然后重启/重载引擎。
 
 ### 配置（可选）
 
-默认自动找 `$DSH_HOME`（未设置时为 `~/.dsh`）下的目录，一般不用配。归档不在默认位置时，在 profile 的 `cordis.patch.yml` 里覆盖：
+默认自动找 `$DSH_HOME`（未设置时为 `~/.dsh`）下的目录。归档不在默认位置时，在 profile 的 `cordis.patch.yml` 里覆盖 `compact-suite` 的 config：
 
 ```yaml
 - insert:
@@ -86,27 +85,27 @@ dsh plugin --profile web add github:lmrzdklm/dsh-compact-suite
 
 ## 为什么占用小
 
-- 零 npm 依赖，只有 `node:` 内置模块；整个插件只有 4 个源码文件。
-- 没有后台定时器、没有数据库、没有索引/缓存文件；每次工具调用现扫现搜，用完即释放。
-- 流式读文件，不会把整份归档一次性读进内存；分词直接计数，不生成大 token 数组。
-- 只注册 3 个工具，`compact_search` 的批量查询一次扫描算完，减少往返上下文。
-- 读回有字符上限（默认 4000，最大 20000），输出有 12000 字符上限。
+- 依赖只有包内的 Live Compact；搜索/读回/审计不引入额外 npm 依赖。
+- 没有后台定时器、没有数据库、没有索引/缓存文件；工具调用现扫现搜，用完即释放。
+- 流式读文件，不把整份归档读进内存；分词直接计数，不生成大 token 数组。
+- 读回默认最多 4000 字符（最大 20000），输出上限 12000 字符。
+- 只注册 3 个工具，`compact_search` 的批量查询一次扫描算完。
 
 ## 安全与边界
 
-- **只读**：不 append 会话事件、不写归档、不改配置、不发网络请求。
-- 所有 `ref` 都会校验路径段，拒绝 `..`、斜杠和未知目标；读文件都限定在配置的归档根目录内。
+- **只读**：工具不 append 会话事件、不写归档、不改配置、不发网络请求。
+- 所有 `ref` 都校验路径段，拒绝 `..`、斜杠和未知目标；读文件限定在配置的归档根目录内。
 - 只支持本机归档（工具声明 `host: 'independent'`），不跨执行主机。
-- 支持的是当前已知格式：weave、Live Compact 影子层、log-prune `.日志`/`.jsonl`、DSH 会话 `.jsonl[.zstd]`；格式升级后可能需要在 `lib/sources.js` 里加适配。
-- 当前会话事件优先从内存 `session.snapshotEvents()` 取；取不到或看起来不完整时回退到 `$DSH_HOME/sessions/**/session*.jsonl.zstd`。
+- 支持当前已知格式：weave、Live Compact 影子层、log-prune `.日志`/`.jsonl`、DSH 会话 `.jsonl[.zstd]`。
+- 当前会话事件优先从内存 `session.snapshotEvents()` 取；取不到时回退到 `$DSH_HOME/sessions/**/session*.jsonl.zstd`。
 
 ## 开发与测试
 
 ```sh
-npm test        # 8 个单测：分词、事件抽取、四类归档搜索/读回、会话回退、锚点审计、插件注册
+npm test        # 8 个单测
 npm run check   # 语法检查
 ```
 
 ## License
 
-MIT
+MIT（包内 Live Compact 自带其 LICENSE/NOTICE）
