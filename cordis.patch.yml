@@ -1,0 +1,11 @@
+# dsh-compact-suite bundle patch: inserts the read-only compression suite.
+# All paths default to <DSH_HOME>; override only when archives live elsewhere.
+- insert:
+    - id: compact-suite
+      name: 'dsh-compact-suite'
+      # config:
+      #   weaveDir: '~/.dsh/storages/dsh-compaction-weave'
+      #   spineDir: '~/.dsh/compaction-spine/shadow'
+      #   logpruneDir: '~/.dsh/记忆/日志存档'
+      #   sessionsDir: '~/.dsh/sessions'
+      #   maxReadChars: 4000
