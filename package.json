@@ -1,16 +1,18 @@
 {
   "name": "dsh-compact-suite",
-  "version": "0.1.0",
-  "description": "Unified read-only search, exact readback and anchor audit for DSH compaction archives (weave, Live Compact, log-prune) plus current-session recall.",
+  "version": "0.2.0",
+  "description": "One-bundle DSH compression suite: Live Compact engine plus read-only archive search, exact readback and anchor audit (weave, Live Compact, log-prune, current session).",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./engine": "./engine.js",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "engine.js",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
@@ -43,5 +45,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "dependencies": {
+    "dsh-live-compact": "^1.2.0"
   }
 }
